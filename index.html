@@ -1,0 +1,974 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HTTP 1.1 — From TCP to the Browser</title>
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.2.1/reveal.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.2.1/theme/night.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.2.1/plugin/highlight/monokai.css"
+    />
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+        <!-- ========== 1. INTRODUCTION (~5 slides) ========== -->
+        <section>
+          <h1>HTTP 1.1</h1>
+          <p>From TCP to the Browser</p>
+          <p><small>Web frontend engineers</small></p>
+          <aside class="notes">
+            Welcome. This deck teaches HTTP 1.1 from the ground up: TCP, message
+            format, connections, and how the browser uses it (XHR/fetch, CORS).
+            No prerequisites beyond having used fetch or XHR.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Why HTTP 1.1?</h2>
+          <ul>
+            <li>Still <strong>relevant</strong> in DevTools and debugging</li>
+            <li>
+              Understanding <code>fetch</code> / XHR and <strong>CORS</strong>
+            </li>
+            <li>Mental model for “what actually happens on the wire”</li>
+          </ul>
+          <aside class="notes">
+            HTTP/2 and HTTP/3 don’t replace the concepts; they build on them.
+            Knowing 1.1 helps you read Network tab, fix CORS, and reason about
+            headers.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Learning path</h2>
+          <ol>
+            <li>
+              <strong>TCP</strong> — reliable byte stream, connection, ports
+            </li>
+            <li>
+              <strong>HTTP message format</strong> — request/response, methods,
+              headers
+            </li>
+            <li>
+              <strong>Connections</strong> — keep-alive, one-after-another
+            </li>
+            <li><strong>Browser</strong> — XHR/fetch, CORS, headers</li>
+            <li>
+              <strong>HTTP/2</strong> — short contrast (multiplexing, framing)
+            </li>
+          </ol>
+          <aside class="notes">
+            We go bottom-up: TCP first, then HTTP on top, then how the browser
+            uses it. End with a quick HTTP/2 contrast.
+          </aside>
+        </section>
+
+        <section>
+          <h2>No prerequisites</h2>
+          <p>You’ve used <code>fetch()</code> or XHR — that’s enough.</p>
+          <p>Talk-only: no hands-on labs; demos as static slides.</p>
+          <aside class="notes">
+            Keep this short. Sets expectation: we explain concepts; you can try
+            things in DevTools on your own later.
+          </aside>
+        </section>
+
+        <!-- ========== 2. TCP BASICS (~12–15 slides) ========== -->
+        <section>
+          <h2>Part 2: TCP basics</h2>
+          <p>
+            <strong>Goal:</strong> A TCP connection is a reliable byte stream
+            between two endpoints; HTTP runs on top of it.
+          </p>
+          <p>
+            <small>In this deck, <strong>client</strong> = the browser.</small>
+          </p>
+          <aside class="notes">
+            Next ~12–15 min: what TCP gives us (reliability, ordering),
+            connection = stream, ports, three-way handshake. Medium depth only.
+          </aside>
+        </section>
+
+        <section>
+          <h2>What problem TCP solves</h2>
+          <ul>
+            <li>
+              Network is <strong>unreliable</strong>: packets can be lost,
+              reordered, duplicated
+            </li>
+            <li>
+              We need <strong>in-order, reliable delivery</strong> of bytes
+            </li>
+            <li>
+              TCP provides exactly that: a <strong>reliable byte stream</strong>
+            </li>
+          </ul>
+          <aside class="notes">
+            Don’t go into segments or windows; just “TCP hides packet loss and
+            reordering so the app sees a clean stream.”
+          </aside>
+        </section>
+
+        <section>
+          <h2>Connection = one logical “pipe”</h2>
+          <ul>
+            <li>
+              One TCP connection = one <strong>stream</strong> between browser
+              (client) and server
+            </li>
+            <li>
+              Bytes are <strong>in order</strong>; no message boundaries at the
+              TCP level
+            </li>
+            <li>
+              Application (e.g. HTTP) must define where one message ends and the
+              next begins
+            </li>
+          </ul>
+          <aside class="notes">
+            Emphasize: TCP doesn’t know about “requests” or “responses”; it just
+            carries bytes. HTTP adds the structure.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Ports</h2>
+          <ul>
+            <li>
+              <strong>Server</strong> listens on a port (e.g. 80 for HTTP, 443
+              for HTTPS)
+            </li>
+            <li>
+              <strong>Browser (client)</strong> uses an ephemeral port (e.g.
+              54321)
+            </li>
+            <li>
+              An <strong>(IP, port)</strong> pair identifies each endpoint of
+              the connection
+            </li>
+          </ul>
+          <aside class="notes">
+            One sentence: “When you connect to example.com:443, your machine
+            picks a random client port; the pair (your IP, your port) and
+            (server IP, 443) uniquely identify that connection.”
+          </aside>
+        </section>
+
+        <section>
+          <h2>Three-way handshake</h2>
+          <p>Establish connection <strong>before</strong> any data:</p>
+          <img
+            src="./assets/tcp-handshake.svg"
+            alt="TCP three-way handshake"
+            style="
+              max-height: 320px;
+              background: white;
+              padding: 1rem;
+              border-radius: 8px;
+            "
+          />
+          <aside class="notes">
+            Client sends SYN → Server replies SYN-ACK → Client sends ACK. Then
+            “connection established.” No need to explain sequence numbers.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Why this matters for HTTP</h2>
+          <ul>
+            <li>
+              HTTP is an <strong>application protocol on top of TCP</strong>
+            </li>
+            <li>One TCP connection can carry many bytes back and forth</li>
+            <li>
+              HTTP 1.1 will use one (or more) such connections for requests and
+              responses
+            </li>
+          </ul>
+          <aside class="notes">
+            Bridge to next part: “Now we look at how HTTP structures those bytes
+            into requests and responses.”
+          </aside>
+        </section>
+
+        <!-- ========== 3. HTTP 1.1 MESSAGE FORMAT (~15–18 slides) ========== -->
+        <section>
+          <h2>Part 3: HTTP 1.1 message format</h2>
+          <p>
+            <strong>Goal:</strong> Every HTTP interaction is a request and a
+            response, each with a start line, headers, and optional body.
+          </p>
+          <aside class="notes">
+            Next ~25–30 min: request/response structure, methods, status codes,
+            important headers, message framing. One or two “real” examples.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Request / response model</h2>
+          <ul>
+            <li>
+              <strong>Client</strong> sends a request;
+              <strong>server</strong> sends a response
+            </li>
+            <li>Over the <strong>same TCP connection</strong>, in order</li>
+            <li>
+              One request → one response (in HTTP 1.1, serialized on that
+              connection)
+            </li>
+          </ul>
+          <aside class="notes">
+            Same connection, strict ordering: request 1, response 1, then
+            request 2, response 2. No multiplexing in 1.1.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Request structure</h2>
+          <ul>
+            <li><strong>Start line:</strong> method + path + HTTP version</li>
+            <li><strong>Headers:</strong> key: value (one per line)</li>
+            <li><strong>Body:</strong> optional (e.g. POST/PUT payload)</li>
+          </ul>
+          <aside class="notes">
+            Example: GET /api/users HTTP/1.1. Then Host: example.com, etc. Body
+            only for methods that send data.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Response structure</h2>
+          <ul>
+            <li>
+              <strong>Start line:</strong> HTTP version + status code + reason
+              phrase
+            </li>
+            <li><strong>Headers:</strong> key: value</li>
+            <li><strong>Body:</strong> optional (e.g. JSON, HTML)</li>
+          </ul>
+          <aside class="notes">
+            Example: HTTP/1.1 200 OK. Reason phrase is optional; code is what
+            matters.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Methods</h2>
+          <ul>
+            <li><strong>GET</strong> — no body; fetch a resource</li>
+            <li><strong>POST / PUT / PATCH</strong> — body; create/update</li>
+            <li><strong>DELETE</strong> — delete a resource</li>
+            <li>
+              <strong>OPTIONS</strong> — used for CORS preflight (we’ll see
+              later)
+            </li>
+          </ul>
+          <aside class="notes">
+            GET is safe and idempotent; POST is not. OPTIONS is important for
+            CORS.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Status codes (overview)</h2>
+          <ul>
+            <li>
+              <strong>2xx</strong> — success (200 OK, 201 Created, 204 No
+              Content)
+            </li>
+            <li>
+              <strong>3xx</strong> — redirect (301 Moved Permanently, 302 Found)
+            </li>
+            <li><strong>4xx</strong> — client error (400, 401, 403, 404)</li>
+            <li>
+              <strong>5xx</strong> — server error (500 Internal Server Error)
+            </li>
+          </ul>
+          <aside class="notes">
+            Frontend cares most about 2xx vs 4xx/5xx; 3xx for redirects. No need
+            to list every code.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Important headers (shared)</h2>
+          <ul>
+            <li>
+              <code>Content-Type</code> — type of body (e.g. application/json)
+            </li>
+            <li><code>Content-Length</code> — size of body (in bytes)</li>
+            <li><code>Connection</code> — keep-alive or close</li>
+            <li><code>Host</code> — target host (required in HTTP/1.1)</li>
+          </ul>
+          <aside class="notes">
+            Host is required for virtual hosting. Connection: keep-alive is
+            default in 1.1.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Important headers (request)</h2>
+          <ul>
+            <li><code>Accept</code> — what response types client accepts</li>
+            <li><code>Accept-Encoding</code> — e.g. gzip</li>
+            <li>
+              <code>Authorization</code> — credentials (e.g. Bearer token)
+            </li>
+            <li><code>Cookie</code> — cookies for this domain</li>
+            <li><code>Origin</code> — used for CORS</li>
+          </ul>
+          <aside class="notes">
+            Origin is sent by the browser on cross-origin requests; server uses
+            it to decide CORS headers.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Important headers (response)</h2>
+          <ul>
+            <li><code>Cache-Control</code> — caching policy</li>
+            <li><code>Set-Cookie</code> — set a cookie</li>
+            <li><code>Access-Control-Allow-Origin</code> — CORS</li>
+            <li>
+              <code>Access-Control-Allow-Methods</code>,
+              <code>Access-Control-Allow-Headers</code> — CORS preflight
+            </li>
+          </ul>
+          <aside class="notes">
+            We’ll come back to Access-Control-* in the CORS section.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Message framing</h2>
+          <p>How do we know where one message ends?</p>
+          <ul>
+            <li><strong>Content-Length</strong> — body has exactly N bytes</li>
+            <li>
+              <strong>Chunked encoding</strong> — body sent in chunks; end with
+              0-length chunk
+            </li>
+          </ul>
+          <p>
+            <small
+              >High level: the receiver can find the end of headers (blank line)
+              and then read the body using one of these mechanisms.</small
+            >
+          </p>
+          <aside class="notes">
+            Don’t go into chunk syntax; just “server can stream response in
+            chunks when length unknown.”
+          </aside>
+        </section>
+
+        <section>
+          <h2>Example: GET request</h2>
+          <pre><code class="language-http" data-line-numbers="">GET /api/users HTTP/1.1
+Host: api.example.com
+Accept: application/json
+Cookie: session=abc123</code></pre>
+          <p>
+            <small
+              >No body. Start line = method + path + version; then
+              headers.</small
+            >
+          </p>
+          <aside class="notes">
+            Point out: Host is required; Accept tells server we want JSON;
+            Cookie sends existing cookies.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Example: GET response</h2>
+          <pre><code class="language-http" data-line-numbers="">HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 42
+
+{"users":["alice","bob"]}</code></pre>
+          <p>
+            <small
+              >Start line = version + status + phrase; headers; blank line;
+              body.</small
+            >
+          </p>
+          <aside class="notes">
+            Blank line separates headers from body. Content-Length tells client
+            how many bytes to read.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Example: POST request</h2>
+          <pre><code class="language-http" data-line-numbers="">POST /api/users HTTP/1.1
+Host: api.example.com
+Content-Type: application/json
+Content-Length: 28
+
+{"name":"alice","role":"admin"}</code></pre>
+          <p>
+            <small
+              >Body is JSON; Content-Type and Content-Length describe it.</small
+            >
+          </p>
+          <aside class="notes">
+            POST has a body; Content-Type tells server how to parse it. This
+            will trigger CORS preflight when cross-origin (application/json is
+            non-simple).
+          </aside>
+        </section>
+
+        <!-- ========== 4. CONNECTIONS IN HTTP 1.1 (~8–10 slides) ========== -->
+        <section>
+          <h2>Part 4: Connections in HTTP 1.1</h2>
+          <p>
+            <strong>Goal:</strong> Browsers and servers reuse TCP connections
+            (keep-alive) and serialize request/response pairs; no multiplexing
+            in 1.1.
+          </p>
+          <aside class="notes">
+            Next ~15–20 min: original one-request-per-connection, then
+            keep-alive, connection lifecycle, optional pipelining mention,
+            per-origin limits.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Original model (HTTP/1.0 style)</h2>
+          <ul>
+            <li>One request per connection, then <strong>close</strong></li>
+            <li>Very inefficient: new TCP handshake for every request</li>
+          </ul>
+          <aside class="notes">
+            Historical context; 1.1 made keep-alive the default.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Keep-alive (HTTP/1.1 default)</h2>
+          <ul>
+            <li><code>Connection: keep-alive</code> (default in 1.1)</li>
+            <li>
+              <strong>Reuse</strong> the same TCP connection for multiple
+              request/response pairs
+            </li>
+            <li>Order is strict: Req 1 → Resp 1 → Req 2 → Resp 2</li>
+          </ul>
+          <aside class="notes">
+            Same connection, serialized. No sending request 2 before response 1
+            (unless pipelining, which we mention but don’t rely on).
+          </aside>
+        </section>
+
+        <section>
+          <h2>Connection lifecycle</h2>
+          <img
+            src="./assets/http-connection.svg"
+            alt="HTTP over one connection"
+            style="
+              max-height: 280px;
+              background: white;
+              padding: 1rem;
+              border-radius: 8px;
+            "
+          />
+          <p>
+            <small
+              >Open TCP → Req 1 → Resp 1 → Req 2 → Resp 2 → … → Close</small
+            >
+          </p>
+          <aside class="notes">
+            One after another on one connection. Browser often has a small pool
+            of connections per origin (e.g. 6).
+          </aside>
+        </section>
+
+        <section>
+          <h2>Browser connection pool</h2>
+          <ul>
+            <li>
+              Browser opens a <strong>small pool</strong> of connections per
+              origin (e.g. 6)
+            </li>
+            <li>Multiple requests in parallel = use multiple connections</li>
+            <li>Each connection still does one request/response at a time</li>
+          </ul>
+          <aside class="notes">
+            So loading 20 images from one origin might use 6 connections, each
+            doing several request/response rounds. No multiplexing on a single
+            connection in 1.1.
+          </aside>
+        </section>
+
+        <!-- ========== 5. XHR AND FETCH (~18–22 slides) ========== -->
+        <section>
+          <h2>Part 5: How the browser uses HTTP</h2>
+          <p>XHR and fetch — CORS and headers</p>
+          <p>
+            <strong>Goal:</strong> XHR and fetch build HTTP requests and expose
+            responses; CORS and headers govern what’s allowed.
+          </p>
+          <aside class="notes">
+            Longest section: mapping API → HTTP, same-origin vs cross-origin,
+            CORS (simple + preflight), credentials, important headers. Optional
+            DevTools slide.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Mapping API → HTTP (request)</h2>
+          <ul>
+            <li>
+              <strong>URL</strong> → request target (path + query),
+              <code>Host</code>
+            </li>
+            <li>
+              <strong>Method</strong> (e.g.
+              <code>fetch(url, { method: 'POST' })</code>) → request method
+            </li>
+            <li>
+              <strong>Headers</strong> object → request headers
+              (<code>Content-Type</code>, <code>Authorization</code>)
+            </li>
+            <li>
+              <strong>Body</strong> (e.g.
+              <code>body: JSON.stringify(...)</code>) → request body; browser
+              sets Content-Length or chunked
+            </li>
+          </ul>
+          <aside class="notes">
+            Everything you pass to fetch becomes an HTTP request. Browser adds
+            Host, maybe Content-Length, etc.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Mapping API → HTTP (response)</h2>
+          <ul>
+            <li><code>response.ok</code> — true if status 2xx</li>
+            <li><code>response.status</code> — status code</li>
+            <li><code>response.headers</code> — response headers</li>
+            <li>
+              <code>response.json()</code>, <code>response.text()</code> — body
+            </li>
+          </ul>
+          <aside class="notes">
+            fetch exposes the HTTP response as a Response object. You read body
+            once (stream).
+          </aside>
+        </section>
+
+        <section>
+          <h2>Same-origin vs cross-origin</h2>
+          <ul>
+            <li>
+              <strong>Origin</strong> = scheme + host + port (e.g.
+              <code>https://api.example.com:443</code>)
+            </li>
+            <li><strong>Same-origin</strong> = same scheme, host, and port</li>
+            <li><strong>Cross-origin</strong> = different origin</li>
+            <li>
+              Browser restricts <strong>reading</strong> response body/content
+              cross-origin unless CORS allows it
+            </li>
+          </ul>
+          <aside class="notes">
+            Same origin: no CORS restrictions. Cross-origin: request may be
+            sent, but JS can’t read response unless server sends CORS headers.
+          </aside>
+        </section>
+
+        <section>
+          <h2>CORS: purpose</h2>
+          <p>
+            Server <strong>explicitly allows</strong> which origins can read the
+            response.
+          </p>
+          <p>
+            Without CORS headers, browser blocks JS from reading the response
+            (even if the request “succeeded” in the Network tab).
+          </p>
+          <aside class="notes">
+            CORS is a browser enforcement. The server must opt in by sending
+            Access-Control-* headers.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Simple requests</h2>
+          <ul>
+            <li>
+              GET, HEAD, or POST with “simple” headers and
+              <code>Content-Type</code> (e.g. <code>text/plain</code>,
+              <code>application/x-www-form-urlencoded</code>)
+            </li>
+            <li>Browser sends <code>Origin</code> header</li>
+            <li>
+              Server responds with <code>Access-Control-Allow-Origin</code> (and
+              optionally credentials)
+            </li>
+            <li>No preflight</li>
+          </ul>
+          <aside class="notes">
+            Simple = method and headers from a fixed list. application/json is
+            NOT simple — that triggers preflight.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Preflighted requests</h2>
+          <ul>
+            <li>
+              Non-simple method or headers (e.g. custom header,
+              <code>Content-Type: application/json</code>)
+            </li>
+            <li>
+              Browser first sends <strong>OPTIONS</strong> request (preflight)
+            </li>
+            <li>
+              Server responds with <code>Access-Control-Allow-Origin</code>,
+              <code>Access-Control-Allow-Methods</code>,
+              <code>Access-Control-Allow-Headers</code>
+            </li>
+            <li>Then browser sends the real request (e.g. POST)</li>
+          </ul>
+          <aside class="notes">
+            Two round-trips: OPTIONS then actual request. Server must handle
+            OPTIONS and return the Allow-* headers.
+          </aside>
+        </section>
+
+        <section>
+          <h2>CORS preflight (diagram)</h2>
+          <img
+            src="./assets/cors-preflight.svg"
+            alt="CORS preflight flow"
+            style="
+              max-height: 300px;
+              background: white;
+              padding: 1rem;
+              border-radius: 8px;
+            "
+          />
+          <aside class="notes">
+            Browser → OPTIONS (Origin, …) → Server; Server → 204 + Allow-Origin,
+            Allow-Methods, Allow-Headers → Browser; Browser → POST → Server;
+            Server → 200 + Allow-Origin → Browser.
+          </aside>
+        </section>
+
+        <section>
+          <h2>What happens without CORS?</h2>
+          <ul>
+            <li>
+              Request is <strong>sent</strong> (you see it in Network tab)
+            </li>
+            <li>Response may even be 200</li>
+            <li>
+              But <strong>JS cannot read</strong> the response — opaque or error
+            </li>
+          </ul>
+          <p>
+            <small
+              >Server must send <code>Access-Control-Allow-Origin</code> for the
+              requesting origin (or <code>*</code> for non-credential requests)
+              for the browser to expose the response to JS.</small
+            >
+          </p>
+          <aside class="notes">
+            “No CORS” = no Allow-Origin in response → browser blocks access to
+            body and many headers in JS.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Important headers for frontend (sending)</h2>
+          <ul>
+            <li>
+              <code>Content-Type</code> — e.g. application/json (triggers
+              preflight if cross-origin)
+            </li>
+            <li><code>Authorization</code> — Bearer token, etc.</li>
+            <li><code>Accept</code> — what you accept</li>
+            <li>Custom headers — trigger preflight</li>
+          </ul>
+          <aside class="notes">
+            Any non-simple header or Content-Type triggers preflight. Simple:
+            Accept, Accept-Language, Content-Language, and a few others.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Important headers for frontend (receiving)</h2>
+          <ul>
+            <li>
+              <code>Access-Control-Allow-Origin</code> — who can read the
+              response
+            </li>
+            <li>
+              <code>Access-Control-Expose-Headers</code> — if you need to read
+              non–CORS-safelisted headers in JS
+            </li>
+          </ul>
+          <aside class="notes">
+            By default only a few response headers are exposed (Cache-Control,
+            Content-Language, Content-Type, etc.). Expose-Headers opens more.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Credentials</h2>
+          <ul>
+            <li>
+              <code>credentials: 'include'</code> → cookies and
+              <code>Authorization</code> sent cross-origin
+            </li>
+            <li>
+              Server must use
+              <code>Access-Control-Allow-Origin: &lt;origin&gt;</code> (not
+              <code>*</code>) and
+              <code>Access-Control-Allow-Credentials: true</code>
+            </li>
+          </ul>
+          <aside class="notes">
+            With credentials, Allow-Origin cannot be *; it must be the actual
+            origin. And Allow-Credentials: true is required.
+          </aside>
+        </section>
+
+        <section>
+          <h2>fetch example</h2>
+          <pre><code class="language-javascript" data-line-numbers="">const res = await fetch('https://api.example.com/users', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: 'alice' })
+});
+const data = await res.json();</code></pre>
+          <p>
+            <small
+              >→ POST, Host, Content-Type, body; response status + headers +
+              body.</small
+            >
+          </p>
+          <aside class="notes">
+            This triggers preflight (application/json). One short example is
+            enough.
+          </aside>
+        </section>
+
+        <!-- ========== 6. HOW THE BROWSER LOADS RESOURCES (~8–10 slides) ========== -->
+        <section>
+          <h2>Part 6: How the browser loads resources</h2>
+          <p>
+            <strong>Goal:</strong> Loading a page triggers many HTTP requests;
+            connection reuse and ordering matter in 1.1.
+          </p>
+          <aside class="notes">
+            Shorter section: page load sequence, subresources, connection reuse,
+            blocking, cross-origin resources (no-cors for img/script/link).
+          </aside>
+        </section>
+
+        <section>
+          <h2>Page load sequence</h2>
+          <ol>
+            <li>Browser requests <strong>HTML</strong></li>
+            <li>
+              Parses HTML → discovers subresources (script, img, link, etc.)
+            </li>
+            <li>Issues further HTTP requests (same-origin or cross-origin)</li>
+          </ol>
+          <aside class="notes">
+            Many requests from one page load. Order depends on parsing and
+            prioritization.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Same-origin resources</h2>
+          <ul>
+            <li>
+              Reuse <strong>keep-alive</strong> connections to that origin
+            </li>
+            <li>
+              Order of execution (e.g. scripts) follows order of responses /
+              document order
+            </li>
+          </ul>
+          <aside class="notes">
+            Connection pool: several connections, each serialized. Scripts block
+            according to loading model.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Blocking in HTTP/1.1</h2>
+          <ul>
+            <li>
+              One connection = <strong>one request/response at a time</strong>
+            </li>
+            <li>Multiple connections used in parallel (connection pool)</li>
+            <li>
+              <strong>No multiplexing</strong> on a single connection — one slow
+              response can block others on that connection
+            </li>
+          </ul>
+          <aside class="notes">
+            Contrast with HTTP/2: many streams on one connection, so one slow
+            stream doesn’t block others.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Cross-origin resources (img, script, link)</h2>
+          <ul>
+            <li>
+              <strong>img</strong>, <strong>script</strong> (src),
+              <strong>link</strong> (stylesheet) are “no-cors” by default
+            </li>
+            <li>
+              Request is <strong>sent</strong>; response body is
+              <strong>not readable to JS</strong> (no CORS needed for loading
+              the resource itself)
+            </li>
+            <li>
+              Contrast with <strong>fetch/XHR</strong>: reading the response
+              body is subject to CORS
+            </li>
+          </ul>
+          <aside class="notes">
+            You can load a cross-origin image; you just can’t read its pixels in
+            canvas without CORS. fetch to same URL would need CORS to read the
+            body.
+          </aside>
+        </section>
+
+        <!-- ========== 7. HTTP/2 SHORT CONTRAST (~5–7 slides) ========== -->
+        <section>
+          <h2>Part 7: HTTP/2 — short contrast</h2>
+          <p>
+            <strong>Goal:</strong> Same semantics (methods, status, headers),
+            but bytes are sent differently: multiplexing and framing.
+          </p>
+          <aside class="notes">
+            ~10–15 min: same mental model for frontend; binary framing;
+            multiplexing; HPACK; why it matters; optional DevTools slide.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Same semantics</h2>
+          <p>
+            URLs, methods, status codes, headers —
+            <strong>same mental model</strong> for frontend.
+          </p>
+          <p>fetch/XHR API unchanged; only the wire format changes.</p>
+          <aside class="notes">
+            You don’t “use HTTP/2” explicitly in code; the browser and server
+            negotiate it. Your code stays the same.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Binary framing</h2>
+          <ul>
+            <li>Messages split into <strong>frames</strong></li>
+            <li>
+              Multiple <strong>streams</strong> (request/response pairs) can be
+              <strong>interleaved</strong> on one TCP connection
+            </li>
+          </ul>
+          <aside class="notes">
+            No more “one request, one response at a time” on that connection.
+            Many streams in flight.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Multiplexing</h2>
+          <ul>
+            <li>Many requests in flight on <strong>one</strong> connection</li>
+            <li>
+              No <strong>head-of-line blocking</strong> at the HTTP layer — one
+              slow response doesn't block others
+            </li>
+          </ul>
+          <aside class="notes">
+            TCP still has head-of-line blocking (one lost segment blocks that
+            connection), but HTTP-level blocking is gone. HTTP/3 (QUIC)
+            addresses TCP blocking.
+          </aside>
+        </section>
+
+        <section>
+          <h2>Why it matters for frontend</h2>
+          <ul>
+            <li>
+              <strong>Fewer connections</strong> — one or two per origin instead
+              of 6
+            </li>
+            <li><strong>Less blocking</strong> when loading many resources</li>
+            <li>
+              fetch/XHR API unchanged; you may see <strong>h2</strong> or
+              <strong>http/2</strong> in DevTools (protocol column)
+            </li>
+          </ul>
+          <aside class="notes">
+            Optional: “In Chrome DevTools, Network tab, add Protocol column to
+            see h2 vs http/1.1.”
+          </aside>
+        </section>
+
+        <!-- ========== 8. WRAP-UP (~2 slides) ========== -->
+        <section>
+          <h2>Recap</h2>
+          <ol>
+            <li>
+              <strong>TCP</strong> — reliable byte stream, connection, ports,
+              handshake
+            </li>
+            <li>
+              <strong>HTTP message</strong> — request/response, start line,
+              headers, body
+            </li>
+            <li>
+              <strong>Connections</strong> — keep-alive, serialized
+              request/response
+            </li>
+            <li>
+              <strong>Browser</strong> — XHR/fetch, CORS (simple + preflight),
+              credentials
+            </li>
+            <li>
+              <strong>HTTP/2</strong> — same semantics, multiplexing, framing
+            </li>
+          </ol>
+          <aside class="notes">
+            Short recap. If time is short, you can trim TCP or HTTP/2; CORS is
+            usually the part people want most.
+          </aside>
+        </section>
+      </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.2.1/reveal.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.2.1/plugin/notes/notes.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.2.1/plugin/markdown/markdown.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.2.1/plugin/highlight/highlight.js"></script>
+    <script>
+      Reveal.initialize({
+        hash: true,
+        plugins: [RevealNotes, RevealMarkdown, RevealHighlight],
+      });
+    </script>
+  </body>
+</html>

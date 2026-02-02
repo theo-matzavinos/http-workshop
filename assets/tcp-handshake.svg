@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 280" width="480" height="280">
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#333"/>
+    </marker>
+  </defs>
+  <style>
+    .label { font: 14px sans-serif; fill: #333; }
+    .small { font: 12px sans-serif; fill: #666; }
+    .box { fill: #f5f5f5; stroke: #333; stroke-width: 1; }
+  </style>
+  <!-- Client -->
+  <rect x="40" y="20" width="100" height="50" class="box" rx="4"/>
+  <text x="90" y="50" text-anchor="middle" class="label">Client</text>
+  <!-- Server -->
+  <rect x="340" y="20" width="100" height="50" class="box" rx="4"/>
+  <text x="390" y="50" text-anchor="middle" class="label">Server</text>
+  <!-- SYN -->
+  <line x1="140" y1="45" x2="340" y2="45" stroke="#333" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="240" y="38" text-anchor="middle" class="label">SYN</text>
+  <!-- SYN-ACK -->
+  <line x1="340" y1="115" x2="140" y2="115" stroke="#333" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="240" y="108" text-anchor="middle" class="label">SYN-ACK</text>
+  <!-- ACK -->
+  <line x1="140" y1="185" x2="340" y2="185" stroke="#333" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="240" y="178" text-anchor="middle" class="label">ACK</text>
+  <!-- Connection established -->
+  <rect x="140" y="230" width="200" height="36" class="box" rx="4"/>
+  <text x="240" y="252" text-anchor="middle" class="label">Connection established</text>
+</svg>

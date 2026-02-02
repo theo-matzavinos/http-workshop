@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 200" width="620" height="200">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#333"/>
+    </marker>
+  </defs>
+  <style>
+    .label { font: 13px sans-serif; fill: #333; }
+    .small { font: 11px sans-serif; fill: #666; }
+    .block { fill: #4a90d9; stroke: #2d6bb3; }
+    .block-resp { fill: #50a050; stroke: #3d7a3d; }
+    .block-open { fill: #e0e0e0; stroke: #999; }
+    .block-close { fill: #c0c0c0; stroke: #666; }
+  </style>
+  <!-- Timeline label -->
+  <text x="10" y="30" class="label">Time &#8594;</text>
+  <!-- Open TCP -->
+  <rect x="20" y="50" width="70" height="44" class="block-open" rx="4"/>
+  <text x="55" y="77" text-anchor="middle" class="small">Open TCP</text>
+  <!-- Arrow -->
+  <line x1="90" y1="72" x2="110" y2="72" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- Req 1 -->
+  <rect x="110" y="50" width="70" height="44" class="block" rx="4"/>
+  <text x="145" y="77" text-anchor="middle" class="small">Req 1</text>
+  <line x1="180" y1="72" x2="200" y2="72" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- Resp 1 -->
+  <rect x="200" y="50" width="70" height="44" class="block-resp" rx="4"/>
+  <text x="235" y="77" text-anchor="middle" class="small">Resp 1</text>
+  <line x1="270" y1="72" x2="290" y2="72" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- Req 2 -->
+  <rect x="290" y="50" width="70" height="44" class="block" rx="4"/>
+  <text x="325" y="77" text-anchor="middle" class="small">Req 2</text>
+  <line x1="360" y1="72" x2="380" y2="72" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- Resp 2 -->
+  <rect x="380" y="50" width="70" height="44" class="block-resp" rx="4"/>
+  <text x="415" y="77" text-anchor="middle" class="small">Resp 2</text>
+  <line x1="450" y1="72" x2="470" y2="72" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- ... -->
+  <text x="495" y="77" class="small">...</text>
+  <line x1="510" y1="72" x2="530" y2="72" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- Close -->
+  <rect x="530" y="50" width="70" height="44" class="block-close" rx="4"/>
+  <text x="565" y="77" text-anchor="middle" class="small">Close</text>
+  <!-- Caption -->
+  <text x="310" y="140" text-anchor="middle" class="label">One after another (keep-alive)</text>
+</svg>
